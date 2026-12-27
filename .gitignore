@@ -1,0 +1,24 @@
+# 运行态、实盘配置与密钥绝不入仓
+runtime/
+configs/*.json
+!configs/*.example.json
+*.env
+!*.env.example
+*.pem
+*.key
+*.db
+*.db-wal
+*.db-shm
+state.latest.json
+actions.jsonl
+desired_state.json
+control.json
+
+# Python / 构建产物
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.DS_Store
+dist/
+build/
