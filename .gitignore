@@ -1,7 +1,7 @@
-# 运行态、实盘配置与密钥绝不入仓
-runtime/
-configs/*.json
-!configs/*.example.json
+# 运行态、实盘配置与密钥绝不入仓（带前导 / 避免误忽略 nt_platform/runtime/）
+/runtime/
+/configs/*.json
+!/configs/*.example.json
 *.env
 !*.env.example
 *.pem
