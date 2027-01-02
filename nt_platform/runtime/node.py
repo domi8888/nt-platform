@@ -85,6 +85,7 @@ def build_live_node(
         BinanceLiveDataClientFactory,
         BinanceLiveExecClientFactory,
     )
+    from nautilus_trader.adapters.binance.common.symbol import BinanceSymbol
     from nautilus_trader.adapters.binance.common.enums import BinanceEnvironment
     from nautilus_trader.config import (
         CacheConfig,
@@ -113,6 +114,10 @@ def build_live_node(
         BinanceAccountType.SPOT if spec.account_type == "SPOT" else BinanceAccountType.USDT_FUTURES
     )
     api_key, api_secret = _resolve_api_creds(spec.account_type, env_mode)
+    futures_leverages = None
+    if spec.account_type != "SPOT":
+        raw_symbol = instrument_id.symbol.value.removesuffix("-PERP")
+        futures_leverages = {BinanceSymbol(raw_symbol): int(getattr(cfg, "leverage", 1) or 1)}
 
     data_dir.mkdir(parents=True, exist_ok=True)
     log_dir = data_dir / "logs"
@@ -167,6 +172,7 @@ def build_live_node(
                     query_commission_rates=True,
                 ),
                 use_reduce_only=(spec.account_type != "SPOT"),
+                futures_leverages=futures_leverages,
                 max_retries=3,
                 retry_delay_initial_ms=500,
                 retry_delay_max_ms=5000,

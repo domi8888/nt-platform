@@ -1,0 +1,60 @@
+{
+  "strategy_id": "trailing-martingale-example",
+  "live": {
+    "approved_coins": {"long": ["BTC"], "short": []},
+    "hedge_mode": false,
+    "market_orders_allowed": true,
+    "market_order_near_touch_threshold": 0.0,
+    "strategy_kind": "trailing_martingale",
+    "leverage": 2,
+    "balance_override": 1000,
+    "filter_by_min_effective_cost": false
+  },
+  "bot": {
+    "long": {
+      "entry_cooldown": {
+        "base_duration_minutes": 0,
+        "max_duration_minutes": 0,
+        "min_duration_minutes": 0,
+        "weights_minutes": {"adverse_directionality": 0, "exposure_ratio": 0}
+      },
+      "forager": {"unilateralness_ema_span_1m": 60},
+      "hsl": {"enabled": false},
+      "risk": {
+        "n_positions": 1,
+        "total_wallet_exposure_limit": 1.0,
+        "total_exposure_entry_gate_enabled": true,
+        "total_exposure_enforcer_enabled": false,
+        "total_exposure_enforcer_threshold": 1.0,
+        "position_exposure_enforcer_enabled": false,
+        "we_excess_allowance_pct": 0
+      },
+      "strategy": {
+        "trailing_martingale": {
+          "close": {
+            "qty_pct": 0.5,
+            "threshold_base_pct": 0.01,
+            "threshold_we_weight": -0.001,
+            "retracement_base_pct": 0
+          },
+          "entry": {
+            "double_down_factor": 0.5,
+            "ema_gate_mode": "initial",
+            "ema_span_0": 4,
+            "ema_span_1": 16,
+            "initial_ema_dist": 0,
+            "initial_qty_pct": 0.05,
+            "threshold_base_pct": 0.01,
+            "retracement_base_pct": 0
+          },
+          "volatility_ema_span_1h": 24,
+          "volatility_ema_span_1m": 60
+        }
+      },
+      "unstuck": {"enabled": false}
+    },
+    "short": {
+      "risk": {"n_positions": 0, "total_wallet_exposure_limit": 0}
+    }
+  }
+}

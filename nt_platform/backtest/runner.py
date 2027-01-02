@@ -190,8 +190,136 @@ def run_spot_backtest(
     return summary
 
 
+def run_futures_backtest(
+    strategy_name: str,
+    config_path: str | Path,
+    data_path: str | Path,
+    *,
+    start: str | None = None,
+    end: str | None = None,
+    out_dir: str | Path | None = None,
+    log_level: str = "ERROR",
+) -> dict[str, Any]:
+    """Backtest a USDT-M strategy. Fill prices follow Nautilus bar execution, not Passivbot."""
+    from decimal import Decimal
+
+    from nautilus_trader.backtest.engine import BacktestEngine, BacktestEngineConfig
+    from nautilus_trader.config import LoggingConfig
+    from nautilus_trader.model.data import BarSpecification, BarType
+    from nautilus_trader.model.enums import (
+        AccountType,
+        AggregationSource,
+        BarAggregation,
+        OmsType,
+        PriceType,
+    )
+    from nautilus_trader.model.identifiers import Venue
+    from nautilus_trader.model.objects import Money
+
+    from nt_platform.backtest.data import candles_to_bars, load_candles, make_linear_perpetual
+
+    spec = get_strategy(strategy_name)
+    if spec.account_type != "USDT_FUTURES":
+        raise ValueError(f"{strategy_name} is {spec.account_type}, not USDT_FUTURES")
+    cfg_path = Path(config_path)
+    cfg = spec.config_cls.model_validate_json(cfg_path.read_text(encoding="utf-8"))
+    reasons = cfg.unsupported_reasons()
+    if reasons:
+        raise RuntimeError("config is outside this strategy: " + "; ".join(reasons))
+    if not cfg.live.balance_override or cfg.live.balance_override <= 0:
+        raise ValueError("futures backtest needs live.balance_override as the sizing wallet")
+
+    candles = load_candles(data_path, start=start, end=end)
+    if not candles:
+        raise ValueError(f"No candles found in {data_path} for range {start}..{end}")
+
+    inst, quote_cur = make_linear_perpetual(
+        instrument_id_str=cfg.instrument_id,
+        base_asset=cfg.base_asset,
+        quote_asset=cfg.quote_asset,
+        price_precision=cfg.price_precision,
+        size_precision=cfg.size_precision,
+        tick_size=cfg.tick_size,
+        qty_step=cfg.qty_step,
+        min_qty=cfg.min_qty,
+        min_notional=cfg.min_notional,
+        maker_fee=cfg.maker_fee,
+        taker_fee=cfg.taker_fee,
+        leverage=cfg.leverage,
+    )
+    engine = BacktestEngine(
+        config=BacktestEngineConfig(
+            trader_id=f"NTP-BT-{cfg.strategy_id}".upper()[:32],
+            logging=LoggingConfig(log_level=log_level, log_colors=False),
+        )
+    )
+    engine.add_venue(
+        venue=Venue("BINANCE"),
+        oms_type=OmsType.NETTING,
+        account_type=AccountType.MARGIN,
+        base_currency=quote_cur,
+        starting_balances=[Money(cfg.live.balance_override, quote_cur)],
+        default_leverage=Decimal(cfg.leverage),
+        bar_execution=True,
+        bar_adaptive_high_low_ordering=False,
+    )
+    engine.add_instrument(inst)
+    bar_type = BarType(
+        inst.id,
+        BarSpecification(1, BarAggregation.MINUTE, PriceType.LAST),
+        AggregationSource.EXTERNAL,
+    )
+    engine.add_data(candles_to_bars(candles, bar_type, cfg.price_precision, cfg.size_precision))
+
+    out_path = Path(out_dir) if out_dir is not None else None
+    tmp_ctx = tempfile.TemporaryDirectory() if out_path is None else None
+    data_dir = out_path if out_path is not None else Path(tmp_ctx.name)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    strat = spec.strategy_cls(
+        config=spec.strategy_config_cls(
+            config_path=str(cfg_path.resolve()),
+            data_dir=str(data_dir.resolve()),
+            env_name="backtest",
+            dry_run=False,
+            is_backtest=True,
+            heartbeat_secs=3600,
+        )
+    )
+    engine.add_strategy(strat)
+    engine.run()
+
+    end_balance = None
+    account = engine.cache.account_for_venue(Venue("BINANCE"))
+    if account is not None:
+        money = account.balance_total(quote_cur)
+        if money is not None:
+            end_balance = money.as_double()
+    summary: dict[str, Any] = {
+        "strategy": strategy_name,
+        "strategy_id": cfg.strategy_id,
+        "instrument_id": cfg.instrument_id,
+        "start": candles[0].ts.isoformat(),
+        "end": candles[-1].ts.isoformat(),
+        "bars": len(candles),
+        "fills": strat.fill_count,
+        "position_size": strat.core.position_size,
+        "position_price": strat.core.position_price,
+        "end_balance": None if end_balance is None else round(end_balance, 6),
+        "entry_block": strat.core.entry_block,
+    }
+    if out_path is not None:
+        (out_path / "metrics.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    engine.dispose()
+    if tmp_ctx is not None:
+        tmp_ctx.cleanup()
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Run NautilusTrader backtest for an nt-platform spot strategy")
+    p = argparse.ArgumentParser(description="Run a NautilusTrader backtest for an nt-platform strategy")
     p.add_argument("--strategy", required=True, help=f"Strategy name ({', '.join(list_strategies())})")
     p.add_argument("--config", required=True, help="Path to strategy JSON config")
     p.add_argument("--data", required=True, help="Path to 1m .feather or .csv candle file")
@@ -201,7 +329,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log-level", default="ERROR", help="Nautilus log level (default ERROR)")
     args = p.parse_args(argv)
 
-    summary = run_spot_backtest(
+    spec = get_strategy(args.strategy)
+    runner = run_futures_backtest if spec.account_type == "USDT_FUTURES" else run_spot_backtest
+    summary = runner(
         args.strategy,
         args.config,
         args.data,

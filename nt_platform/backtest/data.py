@@ -184,3 +184,58 @@ def candles_to_bars(
             )
         )
     return bars
+
+
+def make_linear_perpetual(
+    *,
+    instrument_id_str: str,
+    base_asset: str,
+    quote_asset: str,
+    price_precision: int = 1,
+    size_precision: int = 3,
+    tick_size: Decimal = Decimal("0.1"),
+    qty_step: Decimal = Decimal("0.001"),
+    min_qty: Decimal = Decimal("0.001"),
+    min_notional: Decimal = Decimal("100"),
+    maker_fee: Decimal = Decimal("0.0002"),
+    taker_fee: Decimal = Decimal("0.0005"),
+    leverage: int = 1,
+):
+    """Construct a linear USDT perpetual for Binance USDT-M backtests."""
+    from nautilus_trader.model.identifiers import InstrumentId, Symbol
+    from nautilus_trader.model.instruments import CryptoPerpetual
+    from nautilus_trader.model.objects import Money, Price, Quantity
+
+    base_cur = ensure_currency(base_asset, precision=8)
+    quote_cur = ensure_currency(quote_asset, precision=8)
+    inst_id = InstrumentId.from_str(instrument_id_str)
+    margin = Decimal(1) / Decimal(max(1, leverage))
+    tick = f"{tick_size:.{price_precision}f}"
+    step = f"{qty_step:.{size_precision}f}"
+    instrument = CryptoPerpetual(
+        instrument_id=inst_id,
+        raw_symbol=Symbol(inst_id.symbol.value),
+        base_currency=base_cur,
+        quote_currency=quote_cur,
+        settlement_currency=quote_cur,
+        is_inverse=False,
+        price_precision=price_precision,
+        size_precision=size_precision,
+        price_increment=Price.from_str(tick),
+        size_increment=Quantity.from_str(step),
+        multiplier=Quantity.from_str("1"),
+        lot_size=Quantity.from_str(step),
+        max_quantity=Quantity.from_str(f"{Decimal('1000'):.{size_precision}f}"),
+        min_quantity=Quantity.from_str(f"{min_qty:.{size_precision}f}"),
+        max_notional=None,
+        min_notional=Money(min_notional, quote_cur),
+        max_price=Price.from_str(f"{Decimal('1000000'):.{price_precision}f}"),
+        min_price=Price.from_str(tick),
+        margin_init=margin,
+        margin_maint=margin / Decimal(2),
+        maker_fee=maker_fee,
+        taker_fee=taker_fee,
+        ts_event=0,
+        ts_init=0,
+    )
+    return instrument, quote_cur

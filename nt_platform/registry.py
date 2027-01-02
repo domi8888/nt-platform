@@ -32,8 +32,10 @@ def _ensure_builtins() -> None:
     _BUILTINS_LOADED = True
     # Import built-in strategy plugins so they self-register.
     from strategies.spot_inventory_grid import register as _reg_spot_grid
+    from strategies.trailing_martingale import register as _reg_trailing
 
     _reg_spot_grid()
+    _reg_trailing()
 
 
 def get_strategy(name: str) -> StrategySpec:

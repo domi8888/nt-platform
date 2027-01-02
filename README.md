@@ -20,9 +20,11 @@ nt-platform/
 │       ├── data.py           # .feather / .csv 加载与 CurrencyPair 构建
 │       └── runner.py         # 统一 BacktestEngine 现货回测器
 ├── strategies/
-│   └── spot_inventory_grid/  # PDDB/USDT 现货库存网格（多档铺网 + LIFO 回补栈）
+│   ├── spot_inventory_grid/  # PDDB/USDT 现货库存网格（多档铺网 + LIFO 回补栈）
+│   └── trailing_martingale/  # 多头 trailing martingale（读 Passivbot v8 JSON）
 ├── configs/
-│   └── spot_inventory_grid.example.json
+│   ├── spot_inventory_grid.example.json
+│   └── trailing_martingale.example.json
 └── tests/
 ```
 
@@ -46,6 +48,13 @@ nt-platform/
   --config nt-platform/configs/spot_inventory_grid.example.json \
   --data backtest-lab/data/PDDBUSDT/bars-1m.feather \
   --start 2026-11-19 --end 2026-11-23
+
+# USDT-M 多头 trailing martingale。配置用 Passivbot v8 JSON，部署文件留在私有运维仓，不要拷进本仓。
+# 回撤权重为 0 时是单档网格加仓/止盈；空头、解套、HSL、多币 forager 会直接拒绝启动。
+.venv/bin/python -m nt_platform.backtest.runner \
+  --strategy trailing_martingale \
+  --config /path/to/trailing_martingale.json \
+  --data backtest-lab/data/BTCUSDT/bars-1m.feather
 
 # 币安现货模拟盘（demo / testnet）或实盘（live）；密钥仅走环境变量，真实配置放仓库外
 # --env demo 连 https://demo-api.binance.com（兼容 BINANCE_TESTNET_API_KEY/SECRET）
